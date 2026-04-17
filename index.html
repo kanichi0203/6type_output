@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>多層表現モデル診断（念系統プロファイル）</title>
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --secondary: #18bc9c;
+            --bg-color: #f8f9fa;
+            --box-bg: #ffffff;
+            --text-main: #333333;
+            --text-muted: #666666;
+            --gemini-color: #8e44ad;
+            --hybrid-color: #c0392b;
+            --balance-color: #9b59b6;
+        }
+        body {
+            font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            line-height: 1.6;
+            margin: 0;
+            padding: 0;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 40px 20px;
+        }
+        header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+        h1 {
+            color: var(--primary);
+            font-size: 2em;
+            margin-bottom: 10px;
+        }
+        p.subtitle {
+            color: var(--text-muted);
+        }
+        .section-card {
+            background-color: var(--box-bg);
+            border-radius: 10px;
+            padding: 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        }
+        .section-title {
+            color: var(--primary);
+            border-bottom: 2px solid var(--secondary);
+            padding-bottom: 10px;
+            margin-bottom: 25px;
+        }
+        .question {
+            margin-bottom: 35px;
+        }
+        .question p {
+            font-weight: bold;
+            margin-bottom: 15px;
+        }
+        .options-container {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: relative;
+            padding: 0 10px;
+        }
+        .options-container::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 5%;
+            right: 5%;
+            height: 2px;
+            background-color: #e0e0e0;
+            z-index: 1;
+            transform: translateY(-50%);
+        }
+        .option {
+            z-index: 2;
+            background-color: var(--box-bg);
+            padding: 0 5px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            cursor: pointer;
+        }
+        .option input[type="radio"] {
+            width: 24px;
+            height: 24px;
+            margin: 0;
+            cursor: pointer;
+            accent-color: var(--secondary);
+        }
+        .option span {
+            font-size: 0.8em;
+            margin-top: 5px;
+            color: var(--text-muted);
+            text-align: center;
+            width: 60px;
+        }
+        .option input[type="radio"]:checked + span {
+            color: var(--secondary);
+            font-weight: bold;
+        }
+        .labels {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            font-size: 0.9em;
+            color: var(--primary);
+            font-weight: bold;
+        }
+        .submit-btn {
+            display: block;
+            width: 100%;
+            padding: 15px;
+            font-size: 1.2em;
+            color: white;
+            background-color: var(--secondary);
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+            margin-top: 20px;
+            font-weight: bold;
+        }
+        .submit-btn:hover {
+            background-color: #128f76;
+        }
+        .gemini-btn {
+            display: block;
+            width: 100%;
+            padding: 15px;
+            font-size: 1.2em;
+            color: white;
+            background-color: var(--gemini-color);
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+            font-weight: bold;
+        }
+        .gemini-btn:hover {
+            background-color: #732d91;
+        }
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(142, 68, 173, 0.3);
+            border-radius: 50%;
+            border-top-color: var(--gemini-color);
+            animation: spin 1s ease-in-out infinite;
+            vertical-align: middle;
+            margin-right: 10px;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        #result-section {
+            display: none;
+            background-color: var(--box-bg);
+            padding: 40px;
+            border-radius: 10px;
+            margin-top: 40px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            animation: fadeIn 1s;
+        }
+        .result-header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        #result-title {
+            font-size: 1.2em;
+            color: var(--text-muted);
+        }
+        #result-profile {
+            font-size: 1.8em;
+            font-weight: bold;
+            color: var(--primary);
+            margin-top: 10px;
+            line-height: 1.5;
+        }
+        .canvas-container {
+            text-align: center;
+            margin-bottom: 30px;
+            position: relative;
+        }
+        canvas {
+            max-width: 100%;
+            height: auto;
+            background-color: #ffffff;
+            border-radius: 10px;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.05);
+        }
+        .result-detail-box {
+            background-color: var(--bg-color);
+            padding: 25px;
+            border-left: 5px solid var(--secondary);
+            border-radius: 5px;
+        }
+        .result-detail-box h4, .result-detail-box h3 {
+            color: var(--primary);
+            margin-top: 0;
+        }
+        .result-detail-box p {
+            margin-bottom: 15px;
+            line-height: 1.7;
+        }
+        .gemini-output-box {
+            background-color: #f4ecf7;
+            border-left: 5px solid var(--gemini-color);
+        }
+        .gemini-output-box h3 {
+            color: var(--gemini-color);
+        }
+        .share-section {
+            margin-top: 30px;
+            text-align: center;
+        }
+        .share-title {
+            font-size: 1.2em;
+            color: var(--primary);
+            margin-bottom: 15px;
+            font-weight: bold;
+        }
+        .share-buttons {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+        .share-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 10px 20px;
+            border-radius: 30px;
+            color: white;
+            text-decoration: none;
+            font-weight: bold;
+            font-size: 1em;
+            transition: opacity 0.3s;
+        }
+        .share-btn:hover {
+            opacity: 0.8;
+        }
+        .share-x { background-color: #000000; }
+        .share-threads { background-color: #000000; }
+        .share-line { background-color: #06C755; }
+        .hybrid-alert {
+            background-color: #fadbd8;
+            color: var(--hybrid-color);
+            padding: 15px;
+            border-radius: 5px;
+            font-weight: bold;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        .balance-alert {
+            background-color: #f5eef8;
+            color: var(--balance-color);
+            padding: 15px;
+            border-radius: 5px;
+            font-weight: bold;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @media (max-width: 600px) {
+            .option span { font-size: 0.7em; width: 45px; }
+            .labels { font-size: 0.8em; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>多層表現モデル診断</h1>
+        <p class="subtitle">全60問の精密な質問に答えて、あなたの念系統プロファイルを確認しましょう。</p>
+    </header>
+
+    <form id="quiz-form">
+        <!-- 第1層 -->
+        <div class="section-card">
+            <h2 class="section-title">第1層：思考タイプ（インプットの源泉）</h2>
+            <p style="margin-bottom:30px; color:var(--text-muted);">直感的に、あなたの脳内の動きに近い方を選んでください。</p>
+            <div id="layer1-questions"></div>
+        </div>
+
+        <!-- 第2層 -->
+        <div class="section-card">
+            <h2 class="section-title">第2層：性質フィルター（アウトプットの性質）</h2>
+            <p style="margin-bottom:30px; color:var(--text-muted);">あなたの価値観や、表現したい性質に近い方を選んでください。</p>
+            <div id="layer2-questions"></div>
+        </div>
+
+        <!-- 第3層 -->
+        <div class="section-card">
+            <h2 class="section-title">第3層：出力メディア（表現手法）</h2>
+            <p style="margin-bottom:30px; color:var(--text-muted);">以下の表現手段を使っているとき、どれくらい自分らしさや適性を感じるか選んでください。</p>
+            <div id="layer3-questions"></div>
+        </div>
+
+        <button type="button" class="submit-btn" onclick="calculateResult()">診断結果を見る</button>
+    </form>
+
+    <!-- 結果表示エリア -->
+    <div id="result-section">
+        <div class="result-header">
+            <div id="result-title">あなたの念系統プロファイル</div>
+            <div id="result-profile">【思考】 ×<br>【性質】 ×<br>【出力】</div>
+        </div>
+        
+        <div class="canvas-container">
+            <canvas id="resultCanvas" width="800" height="800"></canvas>
+        </div>
+
+        <div class="result-detail-box" id="result-desc">
+            <!-- 結果テキストがここに挿入されます -->
+        </div>
+
+        <!-- Gemini API セクション -->
+        <div class="gemini-section" style="margin-top: 30px; text-align: center;">
+            <button type="button" id="gemini-btn" class="gemini-btn" onclick="callGeminiAPI()">✨ AI師匠に「オリジナル能力」と「修行プラン」を考案してもらう ✨</button>
+            <div id="gemini-loading" style="display: none; margin-top: 15px; color: var(--gemini-color); font-weight: bold;">
+                <span class="spinner"></span> 師匠がオーラを練っています（AI考案中）...
+            </div>
+            <div id="gemini-output" class="result-detail-box gemini-output-box" style="display: none; margin-top: 20px; text-align: left;">
+                <!-- AIの回答がここに挿入されます -->
+            </div>
+        </div>
+
+        <!-- SNSシェアセクション -->
+        <div class="share-section">
+            <div class="share-title">診断結果をシェアする</div>
+            <div class="share-buttons">
+                <a href="#" id="share-x" class="share-btn share-x" target="_blank" rel="noopener noreferrer">𝕏 Post</a>
+                <a href="#" id="share-threads" class="share-btn share-threads" target="_blank" rel="noopener noreferrer">@ Threads</a>
+                <a href="#" id="share-line" class="share-btn share-line" target="_blank" rel="noopener noreferrer">LINE</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const apiKey = ""; // Gemini APIキー
+    let currentDiagnosis = null;
+
+    // --- 質問データ定義 (全60問) ---
+    const layer1Data = [
+        { id: 'q1', text: '昔の記憶を思い出すとき、脳内に浮かぶのは？', labelA: '会話や状況の言葉', labelB: '風景や表情の映像' },
+        { id: 'q2', text: '新しい概念を学ぶとき、理解しやすいのは？', labelA: '論理立てたテキスト', labelB: '図解や動画' },
+        { id: 'q3', text: 'アイデアを練っているときの頭の中は？', labelA: '脳内で言葉の対話', labelB: '無音でイメージが動く' },
+        { id: 'q4', text: '道案内をされるとき、頭に入りやすいのは？', labelA: '順序立てた言葉の指示', labelB: '俯瞰した地図・ビジュアル' },
+        { id: 'q5', text: '読書をしているとき、あなたの脳内では？', labelA: '情報・論理として処理', labelB: '映画のように情景再生' },
+        { id: 'q6', text: '漠然とした悩みを整理したいときは？', labelA: '箇条書き・言葉にする', labelB: '図形・線で関係性整理' },
+        { id: 'q7', text: '人の名前を覚えるときは？', labelA: '響きや漢字の意味', labelB: '顔や雰囲気のビジュアル' },
+        { id: 'q8', text: '予定を立てるときの頭の中は？', labelA: '単語のリスト・箇条書き', labelB: '実際の行動の映像' },
+        { id: 'q9', text: '睡眠中の「夢」の内容は？', labelA: 'ストーリーや会話がメイン', labelB: '鮮烈な色彩や空間がメイン' },
+        { id: 'q10', text: 'PCやスマホのフォルダ整理は？', labelA: '名前やルールで階層化', labelB: 'アイコンの位置や見た目で配置' }
+    ];
+
+    const layer2Data = [
+        { id: 'q11', text: '自分の仕事や作品への評価で嬉しいのは？', labelA: '論理的・機能的だ', labelB: 'エモい・熱量がある' },
+        { id: 'q12', text: '何かを表現・提案する際、重要視するのは？', labelA: '正確性と説得力', labelB: '情動とオリジナリティ' },
+        { id: 'q13', text: '映画や小説を見た後の感想は？', labelA: '伏線回収・設定が見事', labelB: 'あのシーンの空気が好き' },
+        { id: 'q14', text: '作業を進める際のアプローチは？', labelA: '計画を立ててから実行', labelB: '手探りでインスピレーション重視' },
+        { id: 'q15', text: '自分の部屋やデスク周りのこだわりは？', labelA: '動線が良い機能美', labelB: '気分が上がる雰囲気' },
+        { id: 'q16', text: '人を説得するとき、無意識に使う武器は？', labelA: '事実とロジック', labelB: '熱意と共感' },
+        { id: 'q17', text: '比喩（メタファー）を使うときの傾向は？', labelA: '具体的で分かりやすい例', labelB: '抽象的で独自の例' },
+        { id: 'q18', text: '規則やセオリーに対するスタンスは？', labelA: '正確に踏襲すべき型', labelB: '違うと思えば壊すべきもの' },
+        { id: 'q19', text: '物事に対して興味を惹かれるのは？', labelA: '「なぜそうなるか」の仕組み', labelB: '「どう感じるか」という体験' },
+        { id: 'q20', text: '問題が起きたときの対処法は？', labelA: '原因分析と合理的な解決策', labelB: 'その場の直感や感情を優先' }
+    ];
+
+    const layer3Data = [
+        // 身体
+        { id: 'q21', type: '身体', text: 'スポーツやダンスで、自分の肉体を思い通りにコントロールすること' },
+        { id: 'q22', type: '身体', text: 'ジェスチャーや表情を大きく使って、相手に熱量やニュアンスを伝えること' },
+        { id: 'q23', type: '身体', text: '武道や体操など、美しいフォームや型を身体に覚え込ませること' },
+        { id: 'q24', type: '身体', text: '演技やロールプレイで、自分以外の「誰か」になりきって振る舞うこと' },
+        { id: 'q25', type: '身体', text: '手先の器用さや反射神経が求められる物理的な作業・ゲーム' },
+        { id: 'q26', type: '身体', text: '疲れや痛みなど、自分の肉体の状態を正確に把握し調整すること' },
+        { id: 'q27', type: '身体', text: '言葉が通じない相手に対しても、身振り手振りで意思疎通を試みること' },
+        // 造形
+        { id: 'q28', type: '造形', text: '粘土、木材、DIYなど、物理的な立体物を作り出すこと' },
+        { id: 'q29', type: '造形', text: '部屋の模様替えや家具のレイアウトなど、空間をデザインすること' },
+        { id: 'q30', type: '造形', text: '建築やプラモデルなど、構造を理解しながら組み立てること' },
+        { id: 'q31', type: '造形', text: '花を生けたり、料理の盛り付けなど、3Dのバランスを整えること' },
+        { id: 'q32', type: '造形', text: '彫刻や3Dモデリングで、何もない空間に立体を削り出す・立ち上げること' },
+        { id: 'q33', type: '造形', text: '服のコーディネートやディスプレイなど、モノの配置で魅せること' },
+        { id: 'q34', type: '造形', text: '機械の分解や組み立てで、パーツがどう噛み合うか構造を把握すること' },
+        // 描画
+        { id: 'q35', type: '描画', text: '頭の中のイメージを、イラストやスケッチとして描き出すこと' },
+        { id: 'q36', type: '描画', text: '写真や映像を撮影する際、最適なアングルや構図を見つけ出すこと' },
+        { id: 'q37', type: '描画', text: '色彩のバランスを考え、パレットやキャンバス上で色を組み合わせること' },
+        { id: 'q38', type: '描画', text: '動画編集で、カットの切り替えや視覚的なエフェクトを調整すること' },
+        { id: 'q39', type: '描画', text: '文字の説明を、誰でもわかる図解やインフォグラフィックに直すこと' },
+        { id: 'q40', type: '描画', text: '漫画のコマ割りや絵コンテのように、視覚情報の流れを作ること' },
+        { id: 'q41', type: '描画', text: 'メイクやペイントなど、平面に近いものに色や陰影を乗せていくこと' },
+        // 言語
+        { id: 'q42', type: '言語', text: '自分の複雑な考えを、論理的な文章にまとめてタイピング・執筆すること' },
+        { id: 'q43', type: '言語', text: '大勢の前でプレゼンテーションをして、言葉で人を惹きつけること' },
+        { id: 'q44', type: '言語', text: '小説や詩など、言葉の選び方で読者の感情を動かすような文章を作ること' },
+        { id: 'q45', type: '言語', text: '議論やディベートで、相手の意見を言葉で論破・説得すること' },
+        { id: 'q46', type: '言語', text: 'キャッチコピーやネーミングなど、短い言葉に意味を凝縮すること' },
+        { id: 'q47', type: '言語', text: '雑談やポッドキャストなどで、テンポよく言葉を紡いで場を回すこと' },
+        { id: 'q48', type: '言語', text: '日記やブログなどで、自分の内面を文字にして整理すること' },
+        // 音響
+        { id: 'q49', type: '音響', text: 'メロディ、和音、リズムなどを組み合わせて、楽曲を制作すること' },
+        { id: 'q50', type: '音響', text: '声のトーンや話すスピードを調整して、場の空気をコントロールすること' },
+        { id: 'q51', type: '音響', text: 'DJやプレイリスト作成など、曲の流れで空間の雰囲気をデザインすること' },
+        { id: 'q52', type: '音響', text: '映像や演劇に効果音（SE）や環境音を当てて現実感を持たせること' },
+        { id: 'q53', type: '音響', text: '楽器を演奏して、自分の感情を音色として直接表現すること' },
+        { id: 'q54', type: '音響', text: 'モノを叩いたり擦ったりして、面白い音や新しい響きを探すこと' },
+        { id: 'q55', type: '音響', text: '歌唱やラップなど、自分の声帯を楽器として使いこなすこと' },
+        // 特質
+        { id: 'q56', type: '特質', text: '記憶や感情がにおいや味として強烈に想起されることがある' },
+        { id: 'q57', type: '特質', text: '文字に色を感じたり、音に形を感じたりする共感覚的な知覚がある' },
+        { id: 'q58', type: '特質', text: '論理的な理由はないが、「絶対にこうだ」という直感がよく当たる' },
+        { id: 'q59', type: '特質', text: '既存の言葉では表現できない、名前のない複雑な感情を抱くことが多い' },
+        { id: 'q60', type: '特質', text: '映像、音楽、言葉など、複数の分野をまたいで一つの巨大な作品を統合したい' }
+    ];
+
+    // --- 24タイプ データベース ---
+    const descriptions = {
+        "言-理-言語": { p1: "情報を論理、文法、ルールとして正確に処理し、事実に基づいた客観的な思考を行います。", p2: "最もロスの少ない「直結パス」です。脳内の論理を、寸分の狂いもなく正確な文章や発言として出力できます。説得力と証明能力に圧倒的な強みを持ちます。", p3: "弁護士、研究者、プログラマー、テクニカルライター" },
+        "言-理-造形": { p1: "物事を「なぜそうなるのか」という力学や構造のルールの集合体として捉えます。", p2: "論理的思考を「物理的な空間や物質」に翻訳して出力します。感覚や装飾ではなく、機能美や計算された構造を持つ立体物を作ることに長けています。", p3: "建築構造エンジニア、プロダクトデザイナー、機械設計士" },
+        "言-理-描画": { p1: "複雑なデータや情報の関係性を、言語ベースの構造として頭の中で整理しています。", p2: "その論理構造を「誰が見ても誤解のない視覚情報」に翻訳して2次元に落とし込みます。情報を正確に伝達するためのデザインが得意です。", p3: "インフォグラフィック・デザイナー、UI/UXデザイナー、図解作成者" },
+        "言-理-音響": { p1: "音を感覚的な波ではなく、周波数、BPM、数学的な和音のルールとして論理的に捉えます。", p2: "物理学や数学のアプローチから音を構築します。感情任せではなく、緻密に計算されたアルゴリズムや音響効果の設計で真価を発揮します。", p3: "音響工学エンジニア、シンセサイザーのプログラマー、マスタリングエンジニア" },
+        "言-理-身体": { p1: "身体の動きを「パッション」ではなく、「骨格の角度」「筋肉の連動」といった言語化可能な理論として捉えます。", p2: "バイオメカニクス（生体力学）に基づいた正確で再現性の高い身体操作が得意です。人に「正しい動き方」を論理的に教えることにも長けています。", p3: "スポーツのフォーム指導者（コーチ）、人間工学の専門家、理学療法士" },
+        "言-理-特質": { p1: "人間社会や組織といった見えないものを、巨大なルールの集合体として言語的に把握します。", p2: "複数の要素を論理的に統合し、「システムや仕組みそのもの」を設計・出力します。混沌とした状況に秩序をもたらす能力です。", p3: "経営コンサルタント、システムアーキテクト、社会制度の設計者" },
+        "言-感-言語": { p1: "言葉を情報伝達のツールとしてではなく、響き、ニュアンス、感情を揺さぶる「記号」として捉えています。", p2: "言語思考でありながら論理をジャンプさせ、受け手の感覚に直接突き刺さる言葉を出力します。短いフレーズで独自の世界観を創り出す能力です。", p3: "コピーライター、詩人、コンセプトメイカー" },
+        "言-感-造形": { p1: "頭の中にある「思想・哲学・メッセージ（言語）」を起点に思考します。", p2: "そのメッセージを、あえて機能を持たない「立体作品」として出力します。作品の形そのものよりも、その背景にある「文脈（コンテクスト）」で人を魅了します。", p3: "コンセプチュアル・アーティスト（現代美術家）、前衛華道家" },
+        "言-感-描画": { p1: "言葉で表現しきれない複雑な感情や概念を、頭の中でぼんやりと反芻しています。", p2: "その概念を、象徴的な色彩や抽象的な図形へと翻訳してキャンバスに叩きつけます。写実性よりも、強烈なメッセージ性を持つビジュアル表現になります。", p3: "抽象画家、タイポグラフィ・アーティスト、エディトリアルデザイナー" },
+        "言-感-音響": { p1: "言葉の「意味」と、声に出したときの「リズム・韻」を同時に処理しています。", p2: "言語と音響が高度に融合した表現が得意です。言葉の意味（言語）に、声のトーンやフロウ（音響）という感情を乗せて空間を支配します。", p3: "ラッパー、ポエトリーリーダー、作詞家兼ボーカリスト" },
+        "言-感-身体": { p1: "頭の中にある「伝えたい強烈なメッセージやイデオロギー」が思考のベースです。", p2: "そのメッセージを、声ではなく「肉体の動きや表情」という抽象的な形に翻訳して表現します。観客の感情に直接訴えかけるパフォーマンスになります。", p3: "前衛演劇の俳優、舞踏家（コンテンポラリーダンス）、活動家" },
+        "言-感-特質": { p1: "言葉を使って、人々の心の奥底（潜在意識）や集団の空気を読み解いています。", p2: "言語をトリガーにして、人々の感情や価値観そのものを操作・構築します。特定の作品ではなく「熱狂」や「宗教的ブランド」を生み出します。", p3: "ブランド・ビジョナリー、カリスマ的コミュニティリーダー、深層心理カウンセラー" },
+        "視-理-言語": { p1: "目の前で起きている事象や、脳内の空間情報を、俯瞰した「映像・カメラワーク」として正確に捉えています。", p2: "同時に広がる視覚情報を、時間軸に沿った「正確な言語」へと瞬時に文字起こし（翻訳）して出力します。極めて客観的で解像度の高い描写力を持ちます。", p3: "実況アナウンサー、ノンフィクション作家、テクニカルジャーナリスト" },
+        "視-理-造形": { p1: "空間の奥行き、構造、パーツの組み合わせを、脳内で3Dモデルを回すように把握しています。", p2: "その3Dビジョンを、現実の物理法則や正確な技術を用いて、ミリ単位の精度で現実空間に具現化します。立体把握能力の極致です。", p3: "外科医、精密3Dモデラー、ジオラマ・ミニチュア作家" },
+        "視-理-描画": { p1: "対象物の形状、光の反射、パースペクティブを、カメラのレンズのように正確に捉えます。", p2: "脳内の正確な視覚情報を、感覚やアレンジを交えずに「記録・設計図」として二次元平面に定着させます。究極の写実表現です。", p3: "メディカルイラストレーター、建築パース制作者、写真家（ドキュメンタリー）" },
+        "視-理-音響": { p1: "「映像や風景」と「そこで鳴るべき音の物理現象」をセットで記憶・思考しています。", p2: "映像（視覚）に対して、現実感を持たせるための環境音や効果音を、物理的なアプローチで正確に構築・配置（翻訳）します。", p3: "フォーリーアーティスト（効果音作成）、映画・ゲームのサウンドデザイナー" },
+        "視-理-身体": { p1: "空間全体（フィールドや舞台）を俯瞰するビジョンと、その中での自分の理想のフォームを映像としてイメージできます。", p2: "脳内の理想の映像（視覚）通りに、現実の自分の肉体を正確にコントロールします。空間把握と肉体操作が高いレベルで一致しています。", p3: "トップアスリート（体操など空間把握型）、クラシックバレエダンサー" },
+        "視-理-特質": { p1: "世界を巨大な「動く地図」や「ネットワークの配線図（ビジュアル）」として俯瞰して捉えています。", p2: "その壮大なビジョンに、コストや法律といった厳密な「理論」を適用し、都市や物流といった現実の巨大システムを構築・支配します。", p3: "都市計画家（アーバンプランナー）、グローバル・サプライチェーン戦略家" },
+        "視-感-言語": { p1: "脳内では常に、色彩豊かで感情の乗った「映画」や「美しい風景」が音もなく上映されています。", p2: "その豊かな映像を、読者の感情を揺さぶる「言葉」へと翻訳します。翻訳の摩擦によって生み出される、圧倒的な映像喚起力と独自の比喩表現（メタファー）が最大の武器です。", p3: "小説家、情景描写の多いエッセイスト、作詞家" },
+        "視-感-造形": { p1: "物質の触感、光の当たり方、空間の余白などを、理屈ではなく「心地よいか、美しいか」という直感的なビジョンで捉えています。", p2: "土、花、布などの素材と対話しながら、脳内の抽象的なイメージを直感的に立体空間へと構成していきます。一点物の芸術作品を生み出します。", p3: "陶芸家、フローリスト（華道家）、ファッションデザイナー（オートクチュール）" },
+        "視-感-描画": { p1: "現実には存在しないキャラクターや幻想的な風景を、脳内で鮮明なカラー映像として見ることができます。", p2: "最もロスの少ないパスです。脳内のイマジネーションを、そのままキャンバスやスクリーンに叩きつけることができます。", p3: "アニメーター、イラストレーター、映像クリエイター" },
+        "視-感-音響": { p1: "「この風景にはこんな色が合う」というように、視覚情報に感情や温度を乗せて感じ取っています。", p2: "脳内の「色彩や風景（視覚）」を、それにぴったりの音階やメロディ（音響）に翻訳します。映像と音楽を共鳴させる才能です。", p3: "劇伴作曲家（映画・アニメのBGM）、トラックメイカー" },
+        "視-感-身体": { p1: "音楽や感情を、言葉ではなく「色彩の広がり」や「空間のうねり」といった視覚的なイメージとして感じ取ります。", p2: "その内なるイメージのうねりを、自らの肉体の躍動（ダンスなど）を通して空間に直接描出します。", p3: "エモーショナルなダンサー、パントマイム・アーティスト" },
+        "視-感-特質": { p1: "映像、音楽、セリフなど、あらゆる要素が混然一体となった「完全な世界観」を脳内に持っています。", p2: "直感的なビジョンを実現するために、描画、音響、身体などあらゆるメディアの専門家を統括し、一つの強烈な「総合芸術（体験）」として出力します。", p3: "映画監督、総合アートディレクター、テーマパークの空間演出家" }
+    };
+
+    // --- フォームレンダリング ---
+    function renderAorBQuestions(containerId, data, offset) {
+        const container = document.getElementById(containerId);
+        data.forEach((q, index) => {
+            const qNum = index + 1 + offset;
+            const html = `
+                <div class="question">
+                    <p>Q${qNum}. ${q.text}</p>
+                    <div class="labels"><span>${q.labelA}</span><span>${q.labelB}</span></div>
+                    <div class="options-container">
+                        <label class="option"><input type="radio" name="${q.id}" value="5"><span>完全にA</span></label>
+                        <label class="option"><input type="radio" name="${q.id}" value="4"><span>ややA</span></label>
+                        <label class="option"><input type="radio" name="${q.id}" value="3"><span>半々</span></label>
+                        <label class="option"><input type="radio" name="${q.id}" value="2"><span>ややB</span></label>
+                        <label class="option"><input type="radio" name="${q.id}" value="1"><span>完全にB</span></label>
+                    </div>
+                </div>
+            `;
+            container.insertAdjacentHTML('beforeend', html);
+        });
+    }
+
+    function renderLevelQuestions(containerId, data, offset) {
+        const container = document.getElementById(containerId);
+        const labelsHTML = `<div class="labels" style="color:var(--text-muted); font-weight:normal;"><span>得意・没頭</span><span>苦手・苦痛</span></div>`;
+        data.forEach((q, index) => {
+            const qNum = index + 1 + offset;
+            const html = `
+                <div class="question">
+                    <p>Q${qNum}. ${q.text}</p>${labelsHTML}
+                    <div class="options-container">
+                        <label class="option"><input type="radio" name="${q.id}" value="5"><span>Lv.5</span></label>
+                        <label class="option"><input type="radio" name="${q.id}" value="4"><span>Lv.4</span></label>
+                        <label class="option"><input type="radio" name="${q.id}" value="3"><span>Lv.3</span></label>
+                        <label class="option"><input type="radio" name="${q.id}" value="2"><span>Lv.2</span></label>
+                        <label class="option"><input type="radio" name="${q.id}" value="1"><span>Lv.1</span></label>
+                    </div>
+                </div>
+            `;
+            container.insertAdjacentHTML('beforeend', html);
+        });
+    }
+
+    renderAorBQuestions('layer1-questions', layer1Data, 0);
+    renderAorBQuestions('layer2-questions', layer2Data, 10);
+    renderLevelQuestions('layer3-questions', layer3Data, 20);
+
+    // --- 計算 & Canvas描画ロジック ---
+    function calculateResult() {
+        for(let i=1; i<=60; i++) {
+            if(!document.querySelector(`input[name="q${i}"]:checked`)) {
+                alert("未回答の質問があります。すべての質問にお答えください。");
+                return;
+            }
+        }
+
+        // 第1層: 33点以上=言, 28-32点=双, 27点以下=視
+        let score1 = 0; for(let i=1; i<=10; i++) score1 += parseInt(document.querySelector(`input[name="q${i}"]:checked`).value);
+        let t1_key = score1 >= 33 ? "言" : (score1 <= 27 ? "視" : "双");
+        let t1_label = t1_key === "言" ? "【言】言語思考" : (t1_key === "視" ? "【視】視覚思考" : "【双】ハイブリッド思考");
+
+        // 第2層: 33点以上=理, 28-32点=融, 27点以下=感
+        let score2 = 0; for(let i=11; i<=20; i++) score2 += parseInt(document.querySelector(`input[name="q${i}"]:checked`).value);
+        let t2_key = score2 >= 33 ? "理" : (score2 <= 27 ? "感" : "融");
+        let t2_label = t2_key === "理" ? "【理】具体・理論" : (t2_key === "感" ? "【感】抽象・感覚" : "【融】バランス型");
+
+        // 特質系へのボーナス加算（【双】や【融】の柔軟性を特質のポイントに加える）
+        let tokushitsuBonus = 0;
+        if (t1_key === "双") tokushitsuBonus += 20; // 20%ボーナス
+        if (t2_key === "融") tokushitsuBonus += 20; // 20%ボーナス
+
+        const getSum = (start, end) => {
+            let sum = 0;
+            for(let i=start; i<=end; i++) sum += parseInt(document.querySelector(`input[name="q${i}"]:checked`).value);
+            return sum;
+        }
+        
+        let percentages = {
+            "身体": Math.round((getSum(21, 27) / 35) * 120),
+            "造形": Math.round((getSum(28, 34) / 35) * 120),
+            "描画": Math.round((getSum(35, 41) / 35) * 120),
+            "言語": Math.round((getSum(42, 48) / 35) * 120),
+            "音響": Math.round((getSum(49, 55) / 35) * 120),
+            "特質": Math.min(120, Math.round((getSum(56, 60) / 25) * 120) + tokushitsuBonus) 
+        };
+
+        // 万能型（特質系）への昇格ロジック
+        let over90Count = 0;
+        for (let key in percentages) {
+            if (percentages[key] >= 90) over90Count++;
+        }
+        let isHybrid = over90Count >= 3;
+
+        let maxPercent = -1;
+        let topTypes = [];
+        for (let key in percentages) {
+            if (percentages[key] > maxPercent) {
+                maxPercent = percentages[key];
+                topTypes = [key];
+            } else if (percentages[key] === maxPercent) {
+                topTypes.push(key);
+            }
+        }
+
+        let mainType = topTypes[0];
+        if (isHybrid) {
+            mainType = "特質"; 
+        }
+
+        const actionLabels = {
+            "言語": "書く・話す",
+            "身体": "動く・演じる",
+            "描画": "描く・撮る",
+            "造形": "創る・組む",
+            "音響": "歌う・奏でる",
+            "特質": "統べる・超える" 
+        };
+
+        let displayType = isHybrid ? '特質（万能型）' : mainType;
+        let actionStr = isHybrid ? actionLabels["特質"] : actionLabels[mainType];
+
+        // --- パスが「直結」か「翻訳」かの判定ロジック ---
+        let isDirectPath = false;
+        let t1Match = (t1_key === '言' && t2_key === '理') || (t1_key === '視' && t2_key === '感') || t1_key === '双' || t2_key === '融';
+        let t2Match = false;
+        if (t2_key === '理' && ['言語', '身体', '造形'].includes(mainType)) t2Match = true;
+        else if (t2_key === '感' && ['音響', '描画', '特質'].includes(mainType)) t2Match = true;
+        else if (t2_key === '融' || mainType === '特質') t2Match = true;
+
+        if (t1Match && t2Match) {
+            isDirectPath = true; // 思考→性質→出力の相性がすべて良い場合は直結パス
+        }
+        if (isHybrid) {
+            isDirectPath = true; // 万能型に覚醒した場合はすべて直結パス扱い
+        }
+        // ------------------------------------------------
+
+        const profileStr = `${t1_label} ×<br>${t2_label} ×<br>【${displayType}】${actionStr}`;
+        document.getElementById('result-profile').innerHTML = profileStr;
+
+        // 【双】や【融】の場合、解説を取得するためのフォールバックキーを決定 (30点基準で丸める)
+        let t1_key_for_desc = score1 >= 30 ? "言" : "視";
+        let t2_key_for_desc = score2 >= 30 ? "理" : "感";
+        const profileKey = `${t1_key_for_desc}-${t2_key_for_desc}-${mainType}`;
+
+        const descData = descriptions[profileKey];
+        let descHTML = "";
+        
+        if (t1_key === "双" || t2_key === "融") {
+            descHTML += `<div class="balance-alert">【特性の融合】<br>思考や性質が極端に偏らないバランス型（ハイブリッド）です。<br>この柔軟な特性は「特質系」としての才能ポイントに変換・加算されています。</div>`;
+        }
+        if (isHybrid) {
+            descHTML += `<div class="hybrid-alert">【万能型覚醒】<br>3つ以上の才能が90%を超えるなど、突出して多才なバランスを持っています。<br>既存の枠を超越した「特質系（万能型）」として分類されます。</div>`;
+        }
+
+        if (descData) {
+            descHTML += `
+                <h4>① 思考方法の特徴</h4><p>${descData.p1}</p>
+                <h4>② アウトプットの適正</h4><p>${descData.p2}</p>
+                <h4>③ 向いている職業・役割</h4><p><strong>${descData.p3}</strong></p>
+            `;
+        }
+        document.getElementById('result-desc').innerHTML = descHTML;
+
+        currentDiagnosis = {
+            profilePlain: `${t1_label} × ${t2_label} × 【${displayType}】${actionStr}`,
+            t1_label: t1_label,
+            t2_label: t2_label,
+            mainType: mainType,
+            percentages: percentages
+        };
+
+        document.getElementById('gemini-btn').style.display = 'block';
+        document.getElementById('gemini-output').style.display = 'none';
+        document.getElementById('gemini-output').innerHTML = '';
+
+        // 描画関数に isDirectPath の判定結果を渡す
+        drawVisualResult(percentages, mainType, t1_key, t2_key, isDirectPath);
+
+        const shareText = `私の念系統プロファイルは\n${t1_label} × ${t2_label} × 【${displayType}】${actionStr}\nでした！\n\n#多層表現モデル診断`;
+        const encodedText = encodeURIComponent(shareText);
+        const pageUrl = encodeURIComponent(window.location.href);
+
+        document.getElementById('share-x').href = `https://twitter.com/intent/tweet?text=${encodedText}&url=${pageUrl}`;
+        document.getElementById('share-threads').href = `https://www.threads.net/intent/post?text=${encodedText}%0A${pageUrl}`;
+        document.getElementById('share-line').href = `https://line.me/R/msg/text/?${encodedText}%0A${pageUrl}`;
+
+        const resultSec = document.getElementById('result-section');
+        resultSec.style.display = 'block';
+        resultSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    // --- Gemini API 呼び出しロジック ---
+    async function callGeminiAPI() {
+        if (!currentDiagnosis) return;
+
+        const btn = document.getElementById('gemini-btn');
+        const loading = document.getElementById('gemini-loading');
+        const output = document.getElementById('gemini-output');
+        
+        btn.style.display = 'none';
+        loading.style.display = 'block';
+        output.style.display = 'none';
+
+        const prompt = `あなたは「多層表現モデル（念能力にインスパイアされた表現システム）」の熟練の師匠です。
+新たに診断を終えた弟子のプロファイルは以下の通りです。
+
+■ プロファイル：${currentDiagnosis.profilePlain}
+・思考の源泉：${currentDiagnosis.t1_label}
+・出力の性質：${currentDiagnosis.t2_label}
+・最も得意な出力メディア：${currentDiagnosis.mainType} (${currentDiagnosis.percentages[currentDiagnosis.mainType]}%)
+・その他の才能分布：
+身体 ${currentDiagnosis.percentages['身体']}%, 造形 ${currentDiagnosis.percentages['造形']}%, 描画 ${currentDiagnosis.percentages['描画']}%, 言語 ${currentDiagnosis.percentages['言語']}%, 音響 ${currentDiagnosis.percentages['音響']}%, 特質 ${currentDiagnosis.percentages['特質']}%
+
+この才能を持つ弟子に向けて、熟練の師匠として以下の2つを提案・指導してください。
+
+1. ✨【オリジナル能力案（スキル名）】
+この才能の組み合わせだからこそ輝く、ユニークで強力な表現スキルや能力のアイデア。
+HUNTER×HUNTERの念能力名のような、カッコいい漢字とルビ（または英語表記）の名前をつけ、その詳細な効果や作風の強みを解説してください。
+才能のパーセンテージ分布（得意なものと苦手なものの差など）も考慮して独自性を出してください。
+
+2. ✨【水見式・修行プラン】
+この弟子の長所をさらに伸ばすため、あるいは思考と出力の間の「翻訳の摩擦」を乗り越えるための、日常でできる具体的なトレーニング方法を提案してください。
+
+出力形式：
+HTML形式（<h3>などの見出し、<p>、<ul>、<b>などのタグを適切に使用）で出力してください。
+※重要※ 最初の \`\`\`html や最後の \`\`\` などのマークダウンのコードブロック記号は絶対に含めず、純粋なHTMLタグのみを返してください。`;
+
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+        const payload = {
+            contents: [{ parts: [{ text: prompt }] }]
+        };
+
+        let retries = 5;
+        let delay = 1000;
+        let success = false;
+        let data = null;
+
+        while (retries > 0 && !success) {
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                data = await response.json();
+                success = true;
+            } catch (error) {
+                console.error("API call failed:", error);
+                retries--;
+                if (retries === 0) {
+                    loading.style.display = 'none';
+                    btn.style.display = 'block';
+                    alert("通信が混み合っているようです。少し時間をおいて再度お試しください。");
+                    return;
+                }
+                await new Promise(res => setTimeout(res, delay));
+                delay *= 2;
+            }
+        }
+
+        if (success && data) {
+            const text = data.candidates?.[0]?.content?.parts?.[0]?.text || "師匠の言葉を受け取れませんでした。";
+            const cleanText = text.replace(/```html/g, '').replace(/```/g, '');
+            loading.style.display = 'none';
+            output.innerHTML = cleanText;
+            output.style.display = 'block';
+        }
+    }
+
+    // --- Canvas描画ロジック ---
+    function drawVisualResult(percentages, mainType, t1, t2, isDirectPath) {
+        const canvas = document.getElementById('resultCanvas');
+        const ctx = canvas.getContext('2d');
+        const cx = canvas.width / 2;
+        const cy = canvas.height / 2;
+        const R = 200; 
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        const pCanvas = document.createElement('canvas');
+        pCanvas.width = 16; pCanvas.height = 16;
+        const pCtx = pCanvas.getContext('2d');
+        pCtx.strokeStyle = 'rgba(44, 62, 80, 0.3)';
+        pCtx.lineWidth = 1.5;
+        pCtx.beginPath();
+        pCtx.moveTo(16, 0); pCtx.lineTo(0, 16);
+        pCtx.moveTo(32, 0); pCtx.lineTo(16, 16);
+        pCtx.moveTo(0, 0); pCtx.lineTo(-16, 16);
+        pCtx.stroke();
+        const pattern = ctx.createPattern(pCanvas, 'repeat');
+
+        const angles = {
+            '身体': -Math.PI / 2,        
+            '描画': -Math.PI / 6,        
+            '造形': Math.PI / 6,         
+            '特質': Math.PI / 2,         
+            '言語': 5 * Math.PI / 6,     
+            '音響': -5 * Math.PI / 6     
+        };
+        const nenTypes = {
+            '身体': '(強化系)',
+            '描画': '(変化系)',
+            '造形': '(具現化系)',
+            '特質': '(特質系)',
+            '言語': '(操作系)',
+            '音響': '(放出系)'
+        };
+        const typeOrder = ['身体', '描画', '造形', '特質', '言語', '音響'];
+
+        ctx.beginPath();
+        typeOrder.forEach((type, i) => {
+            const x = cx + R * Math.cos(angles[type]);
+            const y = cy + R * Math.sin(angles[type]);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        });
+        ctx.closePath();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#2c3e50';
+        ctx.stroke();
+
+        const r = R * Math.cos(30 * Math.PI / 180); 
+        
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, Math.PI/2, 3*Math.PI/2); 
+        ctx.arc(cx, cy - r/2, r/2, 3*Math.PI/2, Math.PI/2, false); 
+        ctx.arc(cx, cy + r/2, r/2, 3*Math.PI/2, Math.PI/2, true);  
+        ctx.fillStyle = pattern;
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 3*Math.PI/2, Math.PI/2); 
+        ctx.arc(cx, cy + r/2, r/2, Math.PI/2, 3*Math.PI/2, false); 
+        ctx.arc(cx, cy - r/2, r/2, Math.PI/2, 3*Math.PI/2, true);  
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.stroke();
+        
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI*2);
+        ctx.stroke();
+
+        typeOrder.forEach(type => {
+            const val = percentages[type];
+            const ratio = Math.max(1.1, val / 100); 
+            const textR = R * ratio + 35; 
+            const tx = cx + textR * Math.cos(angles[type]);
+            let ty = cy + textR * Math.sin(angles[type]);
+            
+            if (type === '身体') ty -= 15;
+            if (type === '特質') ty += 25;
+            
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const isMain = type === mainType;
+            
+            ctx.font = isMain ? "bold 22px sans-serif" : "bold 18px sans-serif";
+            ctx.fillStyle = isMain ? '#d35400' : '#2c3e50';
+            ctx.fillText(`${val}%`, tx, ty - 30);
+            
+            ctx.font = isMain ? "bold 24px sans-serif" : "bold 20px sans-serif";
+            ctx.fillText(type, tx, ty - 5);
+            
+            ctx.font = "14px sans-serif";
+            ctx.fillStyle = '#666666';
+            ctx.fillText(nenTypes[type], tx, ty + 15);
+            
+            if (isMain) {
+                ctx.font = "bold 16px sans-serif";
+                ctx.fillStyle = '#c0392b';
+                ctx.fillText(`★メイン`, tx, ty - 55);
+            }
+        });
+
+        ctx.beginPath();
+        let isFirst = true;
+        const points = [];
+        typeOrder.forEach(type => {
+            const val = percentages[type] / 100;
+            const px = cx + R * val * Math.cos(angles[type]);
+            const py = cy + R * val * Math.sin(angles[type]);
+            points.push({x: px, y: py});
+            if (isFirst) { ctx.moveTo(px, py); isFirst = false; } 
+            else { ctx.lineTo(px, py); }
+        });
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(24, 188, 156, 0.4)';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#18bc9c';
+        ctx.stroke();
+
+        const coreDistance = r / 2;
+        let coreX = cx;
+        if (t1 === '言') coreX = cx - coreDistance;
+        else if (t1 === '視') coreX = cx + coreDistance;
+        // '双' の場合は中心 (cx)
+
+        const coreY = cy;
+        const targetX = cx + R * Math.cos(angles[mainType]);
+        const targetY = cy + R * Math.sin(angles[mainType]);
+
+        let pathColor = '#9b59b6'; // 融（紫）
+        if (t2 === '理') pathColor = '#3498db';
+        else if (t2 === '感') pathColor = '#e74c3c';
+
+        // コア発火エフェクト
+        ctx.beginPath();
+        ctx.arc(coreX, coreY, 45, 0, Math.PI*2);
+        ctx.globalAlpha = 0.4;
+        ctx.fillStyle = pathColor;
+        ctx.fill();
+        ctx.globalAlpha = 1.0;
+
+        // パス軌跡の描画（直結パスは太い実線、翻訳パスは細い波線）
+        if (isDirectPath) {
+            // 直結パス：太い実線
+            ctx.beginPath();
+            ctx.moveTo(coreX, coreY);
+            const cpX = cx; 
+            const cpY = cy + (targetY - coreY) / 2;
+            ctx.quadraticCurveTo(cpX, cpY, targetX, targetY);
+            ctx.lineWidth = 8;
+            ctx.strokeStyle = pathColor;
+            ctx.stroke();
+        } else {
+            // 翻訳パス：細い波線（サイン波を描画）
+            ctx.beginPath();
+            const cpX = cx; 
+            const cpY = cy + (targetY - coreY) / 2;
+            const steps = 100;    // 曲線を分割する数
+            const amplitude = 8;  // 波の振幅
+            const frequency = 6;  // 波の数
+            
+            for (let i = 0; i <= steps; i++) {
+                const t = i / steps;
+                
+                // ベジェ曲線上の基本座標
+                const bx = (1 - t) * (1 - t) * coreX + 2 * (1 - t) * t * cpX + t * t * targetX;
+                const by = (1 - t) * (1 - t) * coreY + 2 * (1 - t) * t * cpY + t * t * targetY;
+                
+                // 接線ベクトルの計算
+                const dtx = 2 * (1 - t) * (cpX - coreX) + 2 * t * (targetX - cpX);
+                const dty = 2 * (1 - t) * (cpY - coreY) + 2 * t * (targetY - cpY);
+                
+                // 法線ベクトル（接線に垂直なベクトル）の計算と正規化
+                const len = Math.sqrt(dtx * dtx + dty * dty);
+                const nx = -dty / len;
+                const ny = dtx / len;
+                
+                // サイン波によるオフセット
+                const offset = amplitude * Math.sin(t * frequency * Math.PI * 2);
+                
+                const px = bx + nx * offset;
+                const py = by + ny * offset;
+                
+                if (i === 0) {
+                    ctx.moveTo(px, py);
+                } else {
+                    ctx.lineTo(px, py);
+                }
+            }
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = pathColor;
+            ctx.stroke();
+        }
+
+        points.forEach(p => {
+            ctx.fillStyle = '#f39c12';
+            ctx.fillRect(p.x - 5, p.y - 5, 10, 10);
+        });
+
+        const coreR = 40;
+        ctx.beginPath();
+        ctx.arc(cx - coreDistance, cy, coreR, 0, Math.PI*2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#2c3e50';
+        ctx.stroke();
+        ctx.fillStyle = '#2c3e50';
+        ctx.font = "bold 36px sans-serif";
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText("言", cx - coreDistance, cy);
+
+        ctx.beginPath();
+        ctx.arc(cx + coreDistance, cy, coreR, 0, Math.PI*2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#2c3e50';
+        ctx.fillText("視", cx + coreDistance, cy);
+    }
+</script>
+</body>
+</html>
